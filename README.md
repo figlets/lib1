@@ -34,6 +34,10 @@ import figlets from "@figlets/lib1/vite";
 export default defineConfig({ plugins: [react(), figlets()] });
 ```
 
+Inside a WebContainer (e.g. App Builder), the plugin makes the NWB reader load h5wasm from jsDelivr instead
+of bundling it: WebContainers corrupt h5wasm's large, non-ASCII file when they read it in chunks, in their
+dev server and in builds made there. Builds made elsewhere bundle it as usual.
+
 ## Modules
 
 | Import from | What it provides |

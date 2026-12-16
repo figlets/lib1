@@ -6,23 +6,29 @@ import type * as H5wasm from "h5wasm";
 
 // Must match the h5wasm version in package.json (pinned exactly).
 const H5WASM_CDN = "https://cdn.jsdelivr.net/npm/h5wasm@0.11.1/dist/esm/hdf5_hl.js";
+/** Set by @figlets/lib1/vite for builds made in a WebContainer (then the bundled branch drops out). */
+declare const __FIGLETS_H5WASM_URL__: string | undefined;
+const BUILD_URL = typeof __FIGLETS_H5WASM_URL__ === "string" ? __FIGLETS_H5WASM_URL__ : "";
 let h5wasm: typeof H5wasm;
 /**
- * h5wasm embeds its WebAssembly as raw (non-ASCII) text in a ~4 MB file. WebContainer previews
- * (e.g. App Builder) corrupt that file when serving it, so there it is loaded from a CDN instead;
- * everywhere else the bundled copy is used.
+ * h5wasm embeds its WebAssembly as raw (non-ASCII) text in a ~4 MB file, which WebContainers
+ * (e.g. App Builder) corrupt when they read it in chunks: in their dev server and in builds made
+ * there. So h5wasm is loaded from a CDN when `fromUrl` is given (the main thread passes it for
+ * builds made in a WebContainer, see @figlets/lib1/vite) or when running in a WebContainer
+ * preview; everywhere else the bundled copy is used.
  */
-async function loadH5wasm(): Promise<typeof H5wasm> {
+async function loadH5wasm(fromUrl?: string): Promise<typeof H5wasm> {
   if (h5wasm) return h5wasm;
   const inWebContainer = /(^|\.)webcontainer(-api)?\.io$/.test(self.location.hostname);
-  const mod = inWebContainer ? await import(/* @vite-ignore */ H5WASM_CDN) : await import("h5wasm");
+  const url = BUILD_URL || fromUrl || (inWebContainer ? H5WASM_CDN : "");
+  const mod = url ? await import(/* @vite-ignore */ url) : await import("h5wasm");
   h5wasm = (mod.default ?? mod) as typeof H5wasm;
   return h5wasm;
 }
 import { processChunk } from "./dsp";
 
 export type H5Request =
-  | { id: number; type: "open"; url: string; size: number }
+  | { id: number; type: "open"; url: string; size: number; h5wasmUrl?: string }
   | { id: number; type: "read"; path: string; slice?: [number, number]; f32?: boolean }
   /** rows [s0, s1) of chosen columns of a 2-D dataset, as float32, one channel after another */
   | { id: number; type: "columns"; path: string; s0: number; s1: number; cols: number[] }
@@ -78,8 +84,8 @@ function readInto(dst: Int8Array | Uint8Array, off: number, pos: number, n: numb
   }
 }
 
-async function openRemote(url: string, size: number) {
-  await loadH5wasm();
+async function openRemote(url: string, size: number, h5wasmUrl?: string) {
+  await loadH5wasm(h5wasmUrl);
   const Module: any = await h5wasm.ready;
   const FS = Module.FS;
   fileUrl = url; fileSize = size;
@@ -141,7 +147,7 @@ self.onmessage = async (e: MessageEvent<H5Request>) => {
   curId = m.id; curBytes = 0;
   try {
     if (m.type === "open") {
-      await openRemote(m.url, m.size);
+      await openRemote(m.url, m.size, m.h5wasmUrl);
       (self as any).postMessage({ id: m.id, ok: true });
     } else if (m.type === "read") {
       const r = read(m.path, m.slice, m.f32);

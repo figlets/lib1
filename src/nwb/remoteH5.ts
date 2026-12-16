@@ -7,6 +7,13 @@ type Job = {
   res: (v: any) => void; rej: (e: Error) => void; onProgress?: (bytes: number) => void;
 };
 
+/**
+ * Set by @figlets/lib1/vite for builds made inside a WebContainer: where the worker should load
+ * h5wasm from (see h5worker.ts). Empty, or not defined at all without the plugin, means bundled.
+ */
+declare const __FIGLETS_H5WASM_URL__: string | undefined;
+const H5WASM_URL = typeof __FIGLETS_H5WASM_URL__ === "string" ? __FIGLETS_H5WASM_URL__ : "";
+
 class H5Worker {
   w = new Worker(new URL("./h5worker.ts", import.meta.url), { type: "module" });
   busy = true;               // until opened
@@ -21,7 +28,7 @@ class H5Worker {
       this.pend.delete(d.id);
       d.ok ? j.res(d) : j.rej(new Error(d.error));
     };
-    this.ready = this.send({ type: "open", url, size }).then(() => { this.busy = false; });
+    this.ready = this.send({ type: "open", url, size, h5wasmUrl: H5WASM_URL || undefined }).then(() => { this.busy = false; });
   }
   send(msg: any, onProgress?: (b: number) => void): Promise<any> {
     return new Promise((res, rej) => {
