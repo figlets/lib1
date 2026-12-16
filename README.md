@@ -10,14 +10,17 @@ package with a subpath per module.
 
 ## Install
 
-The package is hosted on this repository's GitHub Pages, not on npm:
+The package is not on npm. Install a release tarball from this repository through jsDelivr:
 
 ```bash
-npm install https://figlets.github.io/lib1/figlets-lib1-0.1.0.tgz
+npm install https://cdn.jsdelivr.net/gh/figlets/lib1@v0.1.0/releases/figlets-lib1-0.1.0.tgz
 ```
 
-`https://figlets.github.io/lib1/figlets-lib1-latest.tgz` always points at the newest version. Pin a
-version for reproducible installs. Peer dependencies: `react`, `react-dom` (19), `three` and
+The same tarballs are on GitHub Pages (`https://figlets.github.io/lib1/figlets-lib1-<version>.tgz`, plus
+`figlets-lib1-latest.tgz`), which works for npm on a normal machine. Use the jsDelivr URL inside
+WebContainers (e.g. App Builder): npm there runs through the browser, and GitHub Pages rejects the CORS
+preflight npm's headers trigger. `https://figlets.github.io/lib1/versions.json` lists the versions.
+Peer dependencies: `react`, `react-dom` (19), `three` and
 `@react-three/fiber` (9); npm 7+ installs them automatically.
 
 Add the Vite plugin, which sets the worker and dependency pre-bundling options figlets needs:
@@ -71,9 +74,10 @@ npm run build   # dist/: ES modules + type declarations
 ```
 
 To release: bump `version` in `package.json`, run `npm run release` (builds and packs
-`releases/figlets-lib1-<version>.tgz`), and commit the tarball. Pushing to `main` deploys the site
-(`.github/workflows/pages.yml`): every tarball in `releases/`, `figlets-lib1-latest.tgz`, and the atlas
-assets. Earlier versions stay available.
+`releases/figlets-lib1-<version>.tgz`), and commit the tarball. Pushing to `main` runs
+`.github/workflows/pages.yml`: it tags the commit `v<version>` (which the jsDelivr URL uses) if that tag
+doesn't exist yet, and deploys the site: every tarball in `releases/`, `figlets-lib1-latest.tgz`, the atlas
+assets and `versions.json`. Earlier versions stay available.
 
 `tools/` holds Python helpers for working with datasets (`nwb_tree.py` prints a remote NWB file's
 structure; `survey_sessions.py` checks every session of a dataset; `build_atlas.py` builds the atlas

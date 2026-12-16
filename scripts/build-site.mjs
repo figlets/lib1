@@ -16,8 +16,10 @@ cpSync(`releases/${file(version)}`, `site/figlets-lib1-latest.tgz`);
 cpSync("assets", "site/assets", { recursive: true });
 writeFileSync("site/.nojekyll", "");
 const versions = releases.map((f) => f.replace(/^figlets-lib1-|\.tgz$/g, ""));
-writeFileSync("site/versions.json", JSON.stringify({ name, latest: version, versions }, null, 2));
 const base = "https://figlets.github.io/lib1";
+const cdn = (v) => `https://cdn.jsdelivr.net/gh/figlets/lib1@v${v}/releases/${file(v)}`;
+// "install" works everywhere, including npm inside WebContainers (GitHub Pages rejects npm's CORS preflight).
+writeFileSync("site/versions.json", JSON.stringify({ name, latest: version, install: cdn(version), versions }, null, 2));
 writeFileSync("site/index.html", `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${name}</title>
@@ -28,8 +30,10 @@ a{color:#c8623f}li{margin:4px 0}</style></head><body>
 <p>Building blocks for interactive, synchronized visualizations of scientific experiments and datasets.
 Source, docs and examples: <a href="https://github.com/figlets/lib1">github.com/figlets/lib1</a>.</p>
 <h2>Install</h2>
-<pre>npm install ${base}/${file(version)}</pre>
-<p>Latest: <a href="figlets-lib1-latest.tgz">figlets-lib1-latest.tgz</a> (currently ${version}).</p>
+<pre>npm install ${cdn(version)}</pre>
+<p>On a normal machine <code>npm install ${base}/${file(version)}</code> works too. Inside WebContainers
+(e.g. App Builder) use the jsDelivr URL above. Latest tarball: <a href="figlets-lib1-latest.tgz">figlets-lib1-latest.tgz</a>
+(currently ${version}). <a href="versions.json">versions.json</a></p>
 <h2>Versions</h2>
 <ul>${versions.slice().reverse().map((v) => `<li><a href="${file(v)}">${v}</a></li>`).join("")}</ul>
 <p>Atlas assets: <code>${base}/assets/atlas</code> (<code>ATLAS_URL</code> in <code>@figlets/lib1/ephys</code>).</p>

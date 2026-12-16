@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write  # to tag releases
   pages: write
   id-token: write
 
@@ -27,6 +27,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       # site/: every committed release tarball, a "latest" copy, the atlas assets, an index page
+      # tag v<version> (used by the jsDelivr install URL) if it doesn't exist yet
+      - name: Tag the release
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            git tag "v$v" && git push origin "v$v"
+          fi
       - run: npm run site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
