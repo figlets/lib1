@@ -1,0 +1,23 @@
+/* the study view (study-page.tsx) */
+.fg-claim { display: grid; grid-template-columns: auto; gap: 2px; text-align: left; min-width: 190px; padding: 6px 10px !important; border-radius: 8px !important; }
+.fg-claim .t { font-weight: 600; }
+.fg-claim .v b { font-size: 15px; }
+.fg-claim .bar { display: block; height: 5px; border-radius: 3px; background: rgba(120,150,190,0.15); overflow: hidden; }
+.fg-claim .bar span { display: block; height: 100%; }
+.fg-claim.on { border-color: rgba(127,178,255,0.6) !important; background: rgba(127,178,255,0.1) !important; }
+.fg-study-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.fg-study-table th { position: sticky; top: 0; z-index: 1; background: var(--fg-panel-solid); text-align: left; font-weight: 500; color: var(--fg-dim); padding: 4px 6px; border-bottom: 1px solid var(--fg-line); white-space: nowrap; }
+.fg-study-table th.sorted { color: var(--fg-text); }
+.fg-study-table td { padding: 2px 6px; border-bottom: 1px solid rgba(120,150,190,0.07); white-space: nowrap; }
+.fg-study-table tr { cursor: pointer; }
+.fg-study-table tr:hover td { background: rgba(127,178,255,0.05); }
+.fg-study-table tr.on td { background: rgba(127,178,255,0.14); }
+.fg-study-table .num, .fg-study-mini .num { text-align: right; font-variant-numeric: tabular-nums; }
+.fg-study-table .sw, .fg-study-mini .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.fg-study-table td.bar { min-width: 96px; }
+.fg-study-table .track { position: relative; display: inline-block; width: 60px; height: 8px; vertical-align: middle; background: rgba(120,150,190,0.1); border-radius: 2px; }
+.fg-study-table .fill { position: absolute; left: 0; top: 0; bottom: 0; border: 1px solid; border-radius: 2px; box-sizing: border-box; max-width: 100%; }
+.fg-study-table .chance { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #c9d4e0; opacity: 0.7; }
+.fg-study-table .v { display: inline-block; width: 34px; text-align: right; margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--fg-dim); }
+.fg-study-mini { border-collapse: collapse; margin-top: 4px; }
+.fg-study-mini td { padding: 1px 10px 1px 0; white-space: nowrap; }

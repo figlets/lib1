@@ -1,0 +1,2 @@
+/* the timeline canvas sizes itself; it spans its container */
+.fg-timeline canvas { display: block; width: 100%; cursor: crosshair; }

@@ -1,0 +1,101 @@
+{
+  "name": "@figlets/lib1",
+  "version": "0.1.0",
+  "description": "Building blocks for interactive, synchronized visualizations of scientific experiments and datasets (React widgets, NWB/DANDI data access, plots, 3D scenes, audio).",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./nwb": {
+      "types": "./dist/nwb/index.d.ts",
+      "import": "./dist/nwb/index.js"
+    },
+    "./derived-cache": {
+      "types": "./dist/derived-cache/index.d.ts",
+      "import": "./dist/derived-cache/index.js"
+    },
+    "./layout": {
+      "types": "./dist/layout/index.d.ts",
+      "import": "./dist/layout/index.js"
+    },
+    "./timeline": {
+      "types": "./dist/timeline/index.d.ts",
+      "import": "./dist/timeline/index.js"
+    },
+    "./plots": {
+      "types": "./dist/plots/index.d.ts",
+      "import": "./dist/plots/index.js"
+    },
+    "./scene3d": {
+      "types": "./dist/scene3d/index.d.ts",
+      "import": "./dist/scene3d/index.js"
+    },
+    "./audio": {
+      "types": "./dist/audio/index.d.ts",
+      "import": "./dist/audio/index.js"
+    },
+    "./ephys": {
+      "types": "./dist/ephys/index.d.ts",
+      "import": "./dist/ephys/index.js"
+    },
+    "./apparatus": {
+      "types": "./dist/apparatus/index.d.ts",
+      "import": "./dist/apparatus/index.js"
+    },
+    "./about": {
+      "types": "./dist/about/index.d.ts",
+      "import": "./dist/about/index.js"
+    },
+    "./study": {
+      "types": "./dist/study/index.d.ts",
+      "import": "./dist/study/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite/index.d.ts",
+      "import": "./dist/vite/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "examples",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/figlets/lib1"
+  },
+  "homepage": "https://figlets.github.io/lib1/",
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/fix-esm.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "site": "node scripts/build-site.mjs",
+    "release": "npm run build && mkdir -p releases && npm pack --pack-destination releases"
+  },
+  "peerDependencies": {
+    "@react-three/fiber": "^9.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": ">=0.170.0"
+  },
+  "dependencies": {
+    "h5wasm": "0.11.1"
+  },
+  "devDependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "0.187.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

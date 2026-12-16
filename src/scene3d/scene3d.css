@@ -1,0 +1,10 @@
+/* <Scene3D> and its overlays. */
+.fg-scene3d { position: relative; width: 100%; height: 100%; min-height: 0; }
+.fg-scene3d > div { position: absolute !important; inset: 0; }
+.fg-markers { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+.fg-mark { position: absolute; left: 0; top: 0; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid rgba(127, 178, 255, 0.85); background: rgba(10, 14, 20, 0.85); color: #cfe2ff; font: 600 11px/16px Inter, system-ui, sans-serif; text-align: center; cursor: pointer; opacity: 0; transition: opacity 0.15s; box-shadow: 0 1px 6px rgba(0,0,0,0.5); }
+.fg-mark:hover { background: rgba(127, 178, 255, 0.9); color: #07090d; }
+.fg-views { display: flex; flex-direction: column; gap: 3px; }
+.fg-views button { text-align: left; font-size: 11.5px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--fg-line, #263040); background: rgba(12, 16, 23, 0.75); color: var(--fg-text, #d6dee8); cursor: pointer; }
+.fg-views button:hover { border-color: rgba(127, 178, 255, 0.6); }
+.fg-views button b { color: var(--fg-dim, #8a97a8); font-weight: 600; margin-right: 4px; }

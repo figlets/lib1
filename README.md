@@ -1,0 +1,80 @@
+# @figlets/lib1
+
+Building blocks for interactive, synchronized visualizations of scientific experiments and datasets:
+React widgets and utilities for watching and exploring a recording session (NWB files streamed from
+DANDI in the browser, a shared clock, timelines, canvas plots, 3D scenes, spatial audio, ephys views)
+and for summarising a whole study.
+
+This is the figlets packages (from [figlets_proto1](https://github.com/figlets/figlets_proto1)) as one
+package with a subpath per module.
+
+## Install
+
+The package is hosted on this repository's GitHub Pages, not on npm:
+
+```bash
+npm install https://figlets.github.io/lib1/figlets-lib1-0.1.0.tgz
+```
+
+`https://figlets.github.io/lib1/figlets-lib1-latest.tgz` always points at the newest version. Pin a
+version for reproducible installs. Peer dependencies: `react`, `react-dom` (19), `three` and
+`@react-three/fiber` (9); npm 7+ installs them automatically.
+
+Add the Vite plugin, which sets the worker and dependency pre-bundling options figlets needs:
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import figlets from "@figlets/lib1/vite";
+
+export default defineConfig({ plugins: [react(), figlets()] });
+```
+
+## Modules
+
+| Import from | What it provides |
+|---|---|
+| `@figlets/lib1/core` | clock, selection and settings stores with hooks; lazy data Resources |
+| `@figlets/lib1/nwb` | NWB on DANDI in the browser: remote HDF5, DANDI API, session model, NWB mappers, filters |
+| `@figlets/lib1/derived-cache` | the shared derived-data cache (precomputed sets, uploads with a key) |
+| `@figlets/lib1/layout` | theme, panels, split panes, tabs, docks, stage with overlays, popovers, opt-in elements |
+| `@figlets/lib1/timeline` | overview + detail timeline, transport, lanes |
+| `@figlets/lib1/plots` | canvas 2D plots: lines, aligned rasters/PSTHs, correlograms, histograms, scatter, heatmaps |
+| `@figlets/lib1/scene3d` | react-three-fiber stage, controls, camera views, hover info, video screens |
+| `@figlets/lib1/audio` | spatial audio bus, mixer, event voices, grains |
+| `@figlets/lib1/ephys` | units and spikes, units table/panel, brain atlas and probes, probe flythrough |
+| `@figlets/lib1/apparatus` | rodent, head-fixed rig, linear track |
+| `@figlets/lib1/about` | "About this experiment" panels, DANDI/NWB metadata, links to Encore Science |
+| `@figlets/lib1/study` | study-wide trial analysis: an in-browser batch job and a study page |
+| `@figlets/lib1/vite` | the Vite plugin above |
+
+The brain atlas assets are hosted with the library: pass `ATLAS_URL` (from `@figlets/lib1/ephys`)
+wherever an atlas base is taken.
+
+## Docs and examples (shipped in the package)
+
+- `docs/recipes.md`: how to build an app, step by step. Start here.
+- `docs/catalog.md`: every widget and utility, with props and behaviour when data is missing.
+- `examples/`: complete example apps (`units-dashboard`, `auditory-cortex`, `amygdala-sleep`,
+  `ibl-session`, `gallery`). Copy the one closest to your dataset.
+
+After installing, they are in `node_modules/@figlets/lib1/`.
+
+## Develop
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build   # dist/: ES modules + type declarations
+```
+
+To release: bump `version` in `package.json`, run `npm run release` (builds and packs
+`releases/figlets-lib1-<version>.tgz`), and commit the tarball. Pushing to `main` deploys the site
+(`.github/workflows/pages.yml`): every tarball in `releases/`, `figlets-lib1-latest.tgz`, and the atlas
+assets. Earlier versions stay available.
+
+`tools/` holds Python helpers for working with datasets (`nwb_tree.py` prints a remote NWB file's
+structure; `survey_sessions.py` checks every session of a dataset; `build_atlas.py` builds the atlas
+assets). Install with `pip install -r tools/requirements.txt`.
