@@ -13,7 +13,7 @@ package with a subpath per module.
 The package is not on npm. Install a release tarball from this repository through jsDelivr:
 
 ```bash
-npm install https://cdn.jsdelivr.net/gh/figlets/lib1@v0.1.0/releases/figlets-lib1-0.1.0.tgz
+npm install https://cdn.jsdelivr.net/gh/figlets/lib1@v0.1.1/releases/figlets-lib1-0.1.1.tgz
 ```
 
 The same tarballs are on GitHub Pages (`https://figlets.github.io/lib1/figlets-lib1-<version>.tgz`, plus

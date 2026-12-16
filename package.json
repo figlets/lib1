@@ -1,9 +1,12 @@
 {
   "name": "@figlets/lib1",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Building blocks for interactive, synchronized visualizations of scientific experiments and datasets (React widgets, NWB/DANDI data access, plots, 3D scenes, audio).",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css",
+    "./dist/layout/index.js"
+  ],
   "exports": {
     "./core": {
       "types": "./dist/core/index.d.ts",
@@ -71,7 +74,7 @@
   },
   "homepage": "https://figlets.github.io/lib1/",
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/fix-esm.mjs",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/fix-esm.mjs && node scripts/copy-css.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "site": "node scripts/build-site.mjs",
