@@ -552,6 +552,95 @@ function NwbTreeNode({ h5, node, depth }: { h5: RemoteH5; node: NwbNode; depth: 
   );
 }
 
+function fmtAttr(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "bigint" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v) || ArrayBuffer.isView(v)) {
+    const a = Array.from(v as ArrayLike<unknown>);
+    return a.slice(0, 12).map(fmtAttr).join(", ") + (a.length > 12 ? `, … (${a.length})` : "");
+  }
+  return JSON.stringify(v);
+}
+
+/**
+ * One object of an NWB file (a group such as a table or a TimeSeries, or a dataset): its neurodata type,
+ * description and other attributes, then its contents (groups) or its shape and first values (datasets).
+ */
+export function NwbObjectInfo({ assetId, path, preview = 20 }: { assetId: string; path: string; preview?: number }) {
+  const h5 = useNwb(assetId);
+  const obj = useAsync(async () => {
+    const f = h5.data;
+    if (!f) return undefined;
+    const info = await f.info(path);
+    if (!info) throw new Error(`${path} is not in this file.`);
+    const children = info.kind === "group" ? await nwbChildren(f, path) : [];
+    let values: unknown;
+    if (info.kind === "dataset") {
+      const n = info.shape?.[0];
+      values = (await f.read(path, n ? { slice: [0, Math.min(n, preview)] } : {})).value;
+    }
+    return { info, children, values };
+  }, [h5.data, path, preview]);
+  if (h5.error) return <div className="dd-error">{h5.error}</div>;
+  return (
+    <Loaded state={obj} label="Reading the object…">
+      {(o) => {
+        if (!o) return null;
+        const attrs = (o.info.attrs ?? {}) as Record<string, unknown>;
+        const skip = new Set(["neurodata_type", "namespace", "object_id", "description", "colnames"]);
+        const rest = Object.entries(attrs).filter(([k]) => !skip.has(k));
+        const cols = attrs.colnames ? fmtAttr(attrs.colnames) : "";
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <KeyValue
+              rows={[
+                ["Type", [attrs.neurodata_type, attrs.namespace && `(${attrs.namespace})`].filter(Boolean).join(" ") || o.info.kind],
+                ["Description", typeof attrs.description === "string" && attrs.description !== "no description" ? attrs.description : undefined],
+                ["Shape", o.info.kind === "dataset" ? `${(o.info.shape ?? []).join(" × ") || "scalar"} ${o.info.dtype ?? ""}` : undefined],
+                ["Columns", cols || undefined],
+                ...rest.map(([k, v]) => [k, fmtAttr(v)] as [string, string]),
+              ]}
+            />
+            {o.children.length > 0 && (
+              <div className="dd-table-scroll">
+                <table className="dd-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Shape</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {o.children.map((c) => (
+                      <tr key={c.path}>
+                        <td className="dd-path">{c.path.split("/").pop()}</td>
+                        <td>{c.type ?? (c.kind === "group" ? "group" : "")}</td>
+                        <td>{c.shape ? `${c.shape.join(" × ")} ${c.dtype ?? ""}` : ""}</td>
+                        <td style={{ whiteSpace: "normal" }}>{c.description && c.description !== "no description" ? c.description : ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {o.values !== undefined && (
+              <div>
+                <div className="dd-dim" style={{ marginBottom: 4 }}>
+                  {o.info.shape?.length ? `First ${Math.min(o.info.shape[0], preview)} of ${o.info.shape[0]}` : "Value"}
+                </div>
+                <pre className="dd-pre">{fmtAttr(o.values)}</pre>
+              </div>
+            )}
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
 /** Session and subject metadata read from an NWB file. */
 export function NwbSessionInfo({ assetId }: { assetId: string }) {
   const h5 = useNwb(assetId);

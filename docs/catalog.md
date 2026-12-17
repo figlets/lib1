@@ -237,7 +237,8 @@ Everything reads the DANDI API and S3 from the browser (CORS), cached per page l
 | `<StatTiles stats>`, `<SummaryStats meta>`, `<BarList items>` + `tally(items, key, value)`, `<KeyValue rows>`, `<Tags items>` | numbers, bars, label/value rows | |
 | `<AssetTable assets columns onPick>` | sortable, filterable files table; a row opens the file's page | |
 | `<DandisetDescription meta>`, `<Contributors>`, `<RelatedResources meta>` | the dandiset's own metadata | "No contributors listed." |
-| `<NwbTree assetId>`, `<NwbSessionInfo assetId>` | an NWB file's groups/datasets (expandable); session and subject metadata | |
+| `<NwbTree assetId root>`, `<NwbSessionInfo assetId>` | an NWB file's groups/datasets (expandable, from `root`); session and subject metadata | |
+| `<NwbObjectInfo assetId path preview>` | one object of an NWB file: neurodata type, description, attributes, then its contents (a group: name, type, shape, description) or its shape and first values (a dataset) | "… is not in this file" |
 | `<VideoPlayer assetId onVideo>`, `mp4Info(url, size)` | a video in CORS mode with live status, the real error, codec (and whether this browser decodes it), size, frames; an MP4 header's codec/size/frames/duration | says why it can't play (blocked, codec) |
 | `fetchAssetText`, `useAssetText`, `useAssetJson`, `findAsset(assets, pattern)`, `parseTsv` | small files: BIDS sidecars, README, participants.tsv… | refuses files over 4 MB |
 | `<JsonView value>`, `<TsvTable text descriptions>`, `<MarkdownText text>` | a sidecar's fields, a TSV table (column descriptions from the .json), light Markdown | |
