@@ -216,3 +216,45 @@ The driver may be a new object each render (it's read through a ref).
 | `dataNotes([[kind, text]])` | "Notes about this data": `corrected`, `assumed`, `inferred`, `notShown`, `read` |
 | `nwbAboutSections(session)` | this session, the dataset, papers and resources, cite |
 | `encoreDataset(archive, id)` + `encoreAboutSections(rec)` / `encoreLink(rec)` | whether Encore Science has a record for the dataset, and a short section or a `{label, href}` linking to it. Encore's content isn't copied: link to it. `null` → nothing |
+
+## dandi: dashboards for a whole dandiset
+
+Everything reads the DANDI API and S3 from the browser (CORS), cached per page load. Wrap the app in
+`<DandisetContext.Provider value={{dandisetId, version}}>`; the hooks read it.
+
+| Export | What | Missing data |
+|---|---|---|
+| `getDandisetEntry(id)`, `getDandisetMeta(id, version)` | the archive entry (versions); a version's metadata (`DandisetMeta`: name, description, contributor, license, relatedResource, `assetsSummary` with species/approach/techniques…) | rejects with the HTTP status |
+| `listAssets(id, version, {glob, max, onProgress})` | every file (`Asset`: `asset_id`, `path`, `size`, `zarr` id for Zarr assets), paged 1000 at a time | |
+| `getAssetMeta(assetId)`, `resolveAssetUrl(assetId)` | one file's metadata (subject, session, techniques); its direct S3 URL (a Zarr's root URL) and size | |
+| `parsePath(path)` | BIDS-style path: `subject`, `session`, `suffix`, `ext` (`.nwb`, `.ome.zarr`, `.nii.gz`…), all `entities` (`sample`, `stain`, `run`…) | |
+| `downloadUrl`, `dandisetUrl`, `neurosiftUrl`, `neurosiftDandisetUrl`, `fmtBytes`, `roleLabel` | links and formatting | |
+| `useDandiset()`, `useAssets({glob, max})` (+ `progress`), `useAssetMeta(id)`, `useAsync(fn, deps)` | hooks returning `{data, error, loading}` | `error` set |
+| `openNwb(assetId)` / `useNwb`, `useNwbValue(assetId, path)` | an NWB file as `RemoteH5`; one small dataset | `undefined` for a missing path |
+| `useRoute()`, `assetHref(asset)`, `overviewHref` | hash routing: `#/` and `#/asset/<id>?path=…` | |
+| `<DashboardGrid panels>` + `PanelSpec` `{id, title, span (of 12), height, flush, actions, render}` | the page grid; each panel has its own error boundary | a failing panel shows its error and Retry |
+| `<Loaded state label>{(data) => …}</Loaded>`, `<Spinner>`, `<Empty>` | loading / error / content | |
+| `<StatTiles stats>`, `<SummaryStats meta>`, `<BarList items>` + `tally(items, key, value)`, `<KeyValue rows>`, `<Tags items>` | numbers, bars, label/value rows | |
+| `<AssetTable assets columns onPick>` | sortable, filterable files table; a row opens the file's page | |
+| `<DandisetDescription meta>`, `<Contributors>`, `<RelatedResources meta>` | the dandiset's own metadata | "No contributors listed." |
+| `<NwbTree assetId>`, `<NwbSessionInfo assetId>` | an NWB file's groups/datasets (expandable); session and subject metadata | |
+| `<VideoPlayer assetId onVideo>`, `mp4Info(url, size)` | a video in CORS mode with live status, the real error, codec (and whether this browser decodes it), size, frames; an MP4 header's codec/size/frames/duration | says why it can't play (blocked, codec) |
+| `fetchAssetText`, `useAssetText`, `useAssetJson`, `findAsset(assets, pattern)`, `parseTsv` | small files: BIDS sidecars, README, participants.tsv… | refuses files over 4 MB |
+| `<JsonView value>`, `<TsvTable text descriptions>`, `<MarkdownText text>` | a sidecar's fields, a TSV table (column descriptions from the .json), light Markdown | |
+| `<BidsDatasetInfo assets show>` | dataset_description.json, README, participants (+ CHANGES) | "Not a BIDS dataset" |
+| `assetKind(path)`, `<AssetPreview assetId path>` | any file by type: NWB, OME-Zarr (viewer + levels), NIfTI (header), video, image, JSON, TSV, text | "No preview" + download link |
+| `<OmeZarrGallery assets size max>` | thumbnails of OME-Zarr images, each linking to its page | |
+
+## volume: images (OME-Zarr, NIfTI)
+
+| Export | What | Notes |
+|---|---|---|
+| `readOmeZarrMeta(url)` → `OmeZarrMeta` | Zarr v2 or v3, OME-NGFF 0.4/0.5/0.6: `axes` (name, type, unit), `levels` (shape, dtype, chunks, shards, codecs, physical `scale`/`translation` per axis, from scale/translation/sequence transforms), `channels` (omero label, colour, window) | rejects when the group has no `multiscales` |
+| `OmeZarr.open(url)` / `openOmeZarr(url)` (shared per URL) / `useOmeZarr(url)` | an opened image: `slice(level, axis, index, fixed)` → `Slice2D` (rows × cols of the other two spatial axes), `read(level, selection)` (any block), `toIndex` / `toPosition` (physical ↔ voxel), `extent(axis)`, `levelFor(maxPixels)`, `spatialAxes` | arrays are read by zarrita (sharding, blosc/zstd/gzip/lz4); fetched byte ranges are cached (384 MB), so stepping slices re-uses them |
+| `dandiZarrUrl(zarrId)`, `neuroglancerUrl(url, meta)` | a DANDI Zarr asset's S3 root (from the asset listing's `zarr`); a Neuroglancer link | |
+| `<VolumeViewer image maxPixels height upAxes views colormap window>` | three orthogonal slice views with a shared crosshair (click to move it, wheel to step slices) or one view for 2-D; coarse level first, then the level whose slices fit `maxPixels`; level, colour map, window/level over a log histogram, time and channel controls | `upAxes={["z","y"]}` for RAS anatomical images (superior and anterior up) |
+| `<SliceView image axis position fixed level window colormap upAxes onPick onStep>` | one view, for layouts of your own | |
+| `<VolumeThumbnail image axis size>` | the middle slice at the coarsest level | |
+| `<OmeZarrInfo image>` | format, axes, size, voxel size, physical extent, storage, every level; links to Neuroglancer and the metadata | |
+| `percentileRange(data, lo, hi, skipZeros)` | a robust display range | the background is often not 0 (MRI): look at the histogram |
+| `readNiftiHeader(url)` / `useNiftiHeader` → `NiftiHeader`, `<NiftiInfo header>` | a `.nii` / `.nii.gz` header from one range request (gzip decoded on the fly): dims, voxel size and units, datatype, scaling, qform/sform | the volume itself is not read (gzip can't be read in parts) |

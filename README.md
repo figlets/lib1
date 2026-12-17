@@ -54,6 +54,8 @@ dev server and in builds made there. Builds made elsewhere bundle it as usual.
 | `@figlets/lib1/apparatus` | rodent, head-fixed rig, linear track |
 | `@figlets/lib1/about` | "About this experiment" panels, DANDI/NWB metadata, links to Encore Science |
 | `@figlets/lib1/study` | study-wide trial analysis: an in-browser batch job and a study page |
+| `@figlets/lib1/dandi` | whole-dandiset dashboards: DANDI API and hooks, panel grid, asset table, BIDS files, video, a preview of any file |
+| `@figlets/lib1/volume` | images: OME-Zarr (Zarr v2/v3, NGFF 0.4–0.6) slices with caching, orthogonal viewer, NIfTI headers |
 | `@figlets/lib1/vite` | the Vite plugin above |
 
 The brain atlas assets are hosted with the library: pass `ATLAS_URL` (from `@figlets/lib1/ephys`)
@@ -64,7 +66,7 @@ wherever an atlas base is taken.
 - `docs/recipes.md`: how to build an app, step by step. Start here.
 - `docs/catalog.md`: every widget and utility, with props and behaviour when data is missing.
 - `examples/`: complete example apps (`units-dashboard`, `auditory-cortex`, `amygdala-sleep`,
-  `ibl-session`, `gallery`). Copy the one closest to your dataset.
+  `ibl-session`, `gallery`, `dandiset-mri`). Copy the one closest to your dataset.
 
 After installing, they are in `node_modules/@figlets/lib1/`.
 

@@ -196,3 +196,40 @@ Pitfalls seen while building the examples:
   scene then don't advance. Check data states with the console (`window.fg`) instead of screenshots.
 - The first open of a file is slow while the h5wasm workers start.
 - Overlays cover the scene in a small window: frame views for the stage's real size.
+
+## 11. A dashboard for a whole dandiset
+
+For an overview of a dandiset (what it is, its subjects and sessions, its files) rather than one session,
+use `@figlets/lib1/dandi`. examples/dandiset-mri is a complete one (DANDI:000243).
+
+- Lay the page out as a list of `PanelSpec`s on `<DashboardGrid>` (12 columns), one component per panel,
+  each answering one question. Give every file a page (`#/asset/<id>`, `useRoute`) and start it with
+  `<AssetPreview>`, which shows any file the best way its type allows.
+- `useAssets()` once (cached; big dandisets have tens of thousands of files: show `progress`), then
+  derive tables and counts from paths with `parsePath`. Read file contents only on the pages that need them.
+- BIDS dandisets carry their own documentation: `<BidsDatasetInfo>` shows dataset_description.json, the
+  README and participants.tsv; sidecar JSONs (`*_T2w.json`, `*_SPIM.json`) hold acquisition parameters
+  (`useAssetJson` + `<JsonView>`).
+- Videos, images and audio from S3 need `crossOrigin="anonymous"` when the page is cross-origin isolated
+  (e.g. App Builder's preview), or the browser reports a misleading "format not supported".
+  `<VideoPlayer>` does it, and says when the codec (often HEVC) can't be decoded here.
+
+## 12. Images and volumes: OME-Zarr and NIfTI
+
+`@figlets/lib1/volume` reads OME-Zarr (the archive stores them as Zarr assets; the listing's `zarr` id
+gives the S3 root: `dandiZarrUrl(asset.zarr)`) and NIfTI headers.
+
+1. **Look first**: `readOmeZarrMeta(url)` gives the axes with units, the levels (shape, voxel size,
+   chunks, shards, compression) and channels. Note the format version (NGFF 0.4–0.6, Zarr v2/v3), how many
+   levels there are and how big the finest is, and the orientation (from the README or sidecar, e.g. RAS).
+2. **Show it**: `<VolumeViewer image upAxes>`. It loads the coarsest level at once and then the level
+   that fits the view (`maxPixels`); slices of the finest levels of big images are slow, so let the user
+   pick them (the Level menu) rather than defaulting to them. Pass `upAxes={["z", "y"]}` for RAS
+   anatomical images; microscopy usually wants the default.
+3. **Summarise it**: `<OmeZarrInfo>` (pyramid, storage, Neuroglancer link), `<VolumeThumbnail>` or
+   `<OmeZarrGallery>` for many images.
+4. **NIfTI**: only the header can be read in place (`readNiftiHeader`): show it, and when the dandiset has
+   the same image as OME-Zarr (as converted dandisets often do), view that instead.
+
+Contrast: the background of MRI and light-sheet images is rarely 0. The viewer's window starts at the
+0.5–99.5th percentiles of a coarse sample and shows a log histogram; adjust from there.

@@ -1,6 +1,6 @@
 {
   "name": "@figlets/lib1",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Building blocks for interactive, synchronized visualizations of scientific experiments and datasets (React widgets, NWB/DANDI data access, plots, 3D scenes, audio).",
   "type": "module",
   "sideEffects": [
@@ -56,6 +56,14 @@
       "types": "./dist/study/index.d.ts",
       "import": "./dist/study/index.js"
     },
+    "./dandi": {
+      "types": "./dist/dandi/index.d.ts",
+      "import": "./dist/dandi/index.js"
+    },
+    "./volume": {
+      "types": "./dist/volume/index.d.ts",
+      "import": "./dist/volume/index.js"
+    },
     "./vite": {
       "types": "./dist/vite/index.d.ts",
       "import": "./dist/vite/index.js"
@@ -87,7 +95,8 @@
     "three": ">=0.170.0"
   },
   "dependencies": {
-    "h5wasm": "0.11.1"
+    "h5wasm": "0.11.1",
+    "zarrita": "0.7.7"
   },
   "devDependencies": {
     "@react-three/fiber": "9.8.2",
