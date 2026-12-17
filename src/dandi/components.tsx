@@ -1,10 +1,10 @@
 // Building blocks for dandiset dashboards: the panel grid, stat tiles, bar lists, an asset table,
 // the dandiset's description and contributors, and NWB file views. Dark theme (figlets' --fg-* colours).
-import { Component, useMemo, useState, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Panel } from "../layout/index";
 import type { RemoteH5 } from "../nwb/index";
 import { fmtBytes, neurosiftUrl, parsePath, roleLabel, type Asset, type Contributor, type DandisetMeta } from "./api";
-import { assetHref, useAsync, useDandisetRef, useNwb } from "./hooks";
+import { assetHref, prefetchAsset, useAsync, useDandisetRef, useNwb } from "./hooks";
 import "./dandi.css";
 
 // ---- the grid ----
@@ -23,31 +23,105 @@ export type PanelSpec = {
   actions?: ReactNode;
   /** No padding inside (for tables and plots that fill the panel). */
   flush?: boolean;
+  /** Render at once even when off screen (default: panels mount when scrolled near). */
+  eager?: boolean;
   render: () => ReactNode;
 };
 
-/** Lays panels out on a 12-column grid (one column on narrow screens). Each panel has its own error boundary. */
-export function DashboardGrid({ panels }: { panels: PanelSpec[] }) {
+/**
+ * Lays panels out on a 12-column grid (one column on narrow screens). Each panel has its own error
+ * boundary. Panels mount when they come within 300 px of the viewport (`lazy`, default), so a long page
+ * loads only what is on screen first.
+ *
+ * Timing: each cell's `data-state` goes "deferred" → "loading" → "ready" (once every `Loaded` inside it has
+ * its data or an error), with performance marks "fg:panel-start:<id>" and "fg:panel-ready:<id>", which
+ * page-speed tools read.
+ */
+export function DashboardGrid({ panels, lazy = true }: { panels: PanelSpec[]; lazy?: boolean }) {
   return (
     <div className="dd-grid">
       {panels.map((p) => (
-        <div
-          key={p.id}
-          className="dd-cell"
-          style={{
-            gridColumn: `span ${Math.min(12, Math.max(1, p.span ?? 6))}`,
-            gridRow: p.rows ? `span ${p.rows}` : undefined,
-            height: p.height,
-          }}
-          data-panel={p.id}
-        >
-          <Panel title={p.title} actions={p.actions} flush={p.flush}>
+        <GridCell key={p.id} p={p} lazy={lazy && !p.eager} />
+      ))}
+    </div>
+  );
+}
+
+type Tracker = { begin: () => void; end: () => void };
+const PanelTracker = createContext<Tracker | null>(null);
+
+function GridCell({ p, lazy }: { p: PanelSpec; lazy: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(!lazy || typeof IntersectionObserver === "undefined");
+  const pending = useRef(0);
+  const done = useRef(false);
+  const shown = useRef(false);
+  const tracker = useMemo<Tracker>(() => {
+    const check = () => {
+      if (done.current || !shown.current || pending.current > 0) return;
+      done.current = true;
+      if (ref.current) ref.current.dataset.state = "ready";
+      performance.mark(`fg:panel-ready:${p.id}`);
+    };
+    return {
+      begin: () => {
+        pending.current++;
+      },
+      end: () => {
+        pending.current--;
+        check();
+      },
+      check,
+    } as Tracker & { check: () => void };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (visible) return;
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setVisible(true);
+        io.disconnect();
+      }
+    }, { rootMargin: "300px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
+
+  // Runs after the panel's own effects, so every Loaded inside has registered by now.
+  useEffect(() => {
+    if (!visible || shown.current) return;
+    shown.current = true;
+    if (ref.current) ref.current.dataset.state = "loading";
+    performance.mark(`fg:panel-start:${p.id}`);
+    (tracker as Tracker & { check: () => void }).check();
+  }, [visible, tracker, p.id]);
+
+  return (
+    <div
+      ref={ref}
+      className="dd-cell"
+      style={{
+        gridColumn: `span ${Math.min(12, Math.max(1, p.span ?? 6))}`,
+        gridRow: p.rows ? `span ${p.rows}` : undefined,
+        height: p.height,
+      }}
+      data-panel={p.id}
+      data-state={visible ? undefined : "deferred"}
+    >
+      <Panel title={p.title} actions={p.actions} flush={p.flush}>
+        {visible ? (
+          <PanelTracker.Provider value={tracker}>
             <PanelBoundary name={p.title}>
               <div className="dd-panel-body">{p.render()}</div>
             </PanelBoundary>
-          </Panel>
-        </div>
-      ))}
+          </PanelTracker.Provider>
+        ) : (
+          <div className="dd-deferred" style={{ minHeight: p.height ? undefined : 120 }} />
+        )}
+      </Panel>
     </div>
   );
 }
@@ -87,6 +161,14 @@ export function Loaded<T>({
   label?: string;
   children: (data: T) => ReactNode;
 }) {
+  // Tell the enclosing panel (if any) it is waiting, until the data or an error arrives.
+  const tracker = useContext(PanelTracker);
+  const settled = state.data !== undefined || !!state.error;
+  useEffect(() => {
+    if (!tracker || settled) return;
+    tracker.begin();
+    return () => tracker.end();
+  }, [tracker, settled]);
   if (state.error) return <div className="dd-error">{state.error}</div>;
   if (state.data === undefined) return <Spinner label={label} />;
   return <>{children(state.data)}</>;
@@ -323,6 +405,8 @@ export function AssetTable({
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ id: string; dir: 1 | -1 }>({ id: "path", dir: 1 });
   const [shown, setShown] = useState(limit);
+  // Hovering a row starts opening that file, so its page is quicker when clicked.
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const filtered = needle ? assets.filter((a) => a.path.toLowerCase().includes(needle)) : assets;
@@ -364,6 +448,11 @@ export function AssetTable({
                 key={a.asset_id}
                 className="clickable"
                 onClick={() => (onPick ? onPick(a) : (location.hash = assetHref(a)))}
+                onMouseEnter={() => {
+                  clearTimeout(hoverTimer.current);
+                  hoverTimer.current = setTimeout(() => prefetchAsset(a), 150);
+                }}
+                onMouseLeave={() => clearTimeout(hoverTimer.current)}
               >
                 {showPath && <td className="dd-path">{a.path}</td>}
                 {columns.map((c) => {

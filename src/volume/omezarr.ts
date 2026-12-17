@@ -2,6 +2,7 @@
 // Metadata is parsed here; array chunks are read and decoded by zarrita (blosc, zstd, gzip… via numcodecs),
 // through a store that caches the byte ranges it fetched, so stepping through slices re-uses them.
 import * as zarr from "zarrita";
+import { countNet } from "../core/net";
 
 export type Axis = { name: string; type?: string; unit?: string };
 
@@ -34,16 +35,45 @@ export type OmeZarrMeta = {
   extraTransforms?: unknown[];
 };
 
-// ---- a fetch store with a byte-budgeted cache of whole objects and byte ranges ----
+// ---- a fetch store: memory cache, merged range requests, persistent cache ----
+//
+// - Memory: whole objects and byte ranges, up to a byte budget (oldest out first).
+// - Merging: range reads of one object issued together (zarrita reads a shard's chunks concurrently) are
+//   merged when they are within 64 kB of each other, up to 8 MB per request. S3 serves over HTTP/1.1, so the
+//   browser runs only ~6 requests at a time per host: fewer, larger requests are much faster.
+// - Persistent: ranges up to 4 MB are kept in the browser's Cache Storage for a week, so revisiting a page
+//   (or reopening the dashboard) doesn't download them again. Not available outside secure contexts.
 
 type RangeQuery = { offset: number; length: number } | { suffixLength: number };
+type Pending = { offset: number; length: number; resolve: (v: Uint8Array | undefined) => void; reject: (e: unknown) => void };
+
+const MERGE_GAP = 64 * 1024;
+const MERGE_MAX = 8 * 1024 * 1024;
+const PERSIST_MAX = 4 * 1024 * 1024;
+const PERSIST_DAYS = 7;
+const PERSIST_CACHE = "figlets-ranges-v1";
+
+let persistent: Promise<Cache | null> | null = null;
+function persistentCache(): Promise<Cache | null> {
+  persistent ??= typeof caches !== "undefined" && (globalThis as { isSecureContext?: boolean }).isSecureContext
+    ? caches.open(PERSIST_CACHE).catch(() => null)
+    : Promise.resolve(null);
+  return persistent;
+}
+
+/** Delete every range this package kept in the browser's Cache Storage. */
+export async function clearPersistentRanges(): Promise<void> {
+  if (typeof caches !== "undefined") await caches.delete(PERSIST_CACHE);
+  persistent = null;
+}
 
 class CachedFetchStore {
   private inner: zarr.FetchStore;
   private cache = new Map<string, Promise<Uint8Array | undefined>>();
   private sizes = new Map<string, number>();
   private bytes = 0;
-  constructor(readonly url: string, private budget = 384e6) {
+  private batches = new Map<string, Pending[]>();
+  constructor(readonly url: string, private budget = 384e6, private persist = true) {
     this.inner = new zarr.FetchStore(url);
   }
   private remember(key: string, p: Promise<Uint8Array | undefined>) {
@@ -54,7 +84,6 @@ class CachedFetchStore {
         const n = v?.byteLength ?? 0;
         this.sizes.set(key, n);
         this.bytes += n;
-        // evict oldest first (Map keeps insertion order; re-inserted on use)
         for (const k of this.cache.keys()) {
           if (this.bytes <= this.budget) break;
           if (k === key) continue;
@@ -76,11 +105,88 @@ class CachedFetchStore {
     return p;
   }
   get(key: `/${string}`, opts?: RequestInit) {
-    return this.use(key) ?? this.remember(key, this.inner.get(key, opts));
+    return (
+      this.use(key) ??
+      this.remember(
+        key,
+        this.inner.get(key, opts).then((v) => {
+          countNet("zarr", v?.byteLength ?? 0);
+          return v;
+        }),
+      )
+    );
   }
   getRange(key: `/${string}`, range: RangeQuery, opts?: RequestInit) {
     const k = `${key}#${"suffixLength" in range ? `-${range.suffixLength}` : `${range.offset}+${range.length}`}`;
-    return this.use(k) ?? this.remember(k, this.inner.getRange(key, range, opts));
+    return this.use(k) ?? this.remember(k, this.fetchRange(key, range, opts));
+  }
+
+  private persistKey(key: string, range: RangeQuery) {
+    const r = "suffixLength" in range ? `s${range.suffixLength}` : `${range.offset}-${range.length}`;
+    return `${this.url.replace(/\/$/, "")}${key}?figlets-range=${r}`;
+  }
+  private async fromPersistent(key: string, range: RangeQuery): Promise<Uint8Array | undefined> {
+    if (!this.persist) return undefined;
+    const c = await persistentCache();
+    const hit = await c?.match(this.persistKey(key, range)).catch(() => undefined);
+    if (!hit) return undefined;
+    const at = Number(hit.headers.get("x-figlets-stored") ?? 0);
+    if (Date.now() - at > PERSIST_DAYS * 864e5) return undefined;
+    countNet("zarr-cached", 0); // a request saved
+    return new Uint8Array(await hit.arrayBuffer());
+  }
+  private toPersistent(key: string, range: RangeQuery, bytes: Uint8Array) {
+    if (!this.persist || bytes.byteLength > PERSIST_MAX) return;
+    persistentCache().then((c) =>
+      c?.put(this.persistKey(key, range), new Response(bytes.slice(), { headers: { "x-figlets-stored": String(Date.now()) } })).catch(() => {}),
+    );
+  }
+
+  private async fetchRange(key: `/${string}`, range: RangeQuery, opts?: RequestInit): Promise<Uint8Array | undefined> {
+    const cached = await this.fromPersistent(key, range);
+    if (cached) return cached;
+    if ("suffixLength" in range) {
+      const v = await this.inner.getRange(key, range, opts);
+      countNet("zarr", v?.byteLength ?? 0);
+      if (v) this.toPersistent(key, range, v);
+      return v;
+    }
+    // Queue it; everything queued for this object in the same few milliseconds goes out together.
+    const v = await new Promise<Uint8Array | undefined>((resolve, reject) => {
+      let batch = this.batches.get(key);
+      if (!batch) {
+        batch = [];
+        this.batches.set(key, batch);
+        setTimeout(() => this.flush(key, opts), 2);
+      }
+      batch.push({ offset: range.offset, length: range.length, resolve, reject });
+    });
+    if (v) this.toPersistent(key, range, v);
+    return v;
+  }
+
+  private flush(key: `/${string}`, opts?: RequestInit) {
+    const items = (this.batches.get(key) ?? []).sort((a, b) => a.offset - b.offset);
+    this.batches.delete(key);
+    const groups: Pending[][] = [];
+    for (const it of items) {
+      const g = groups[groups.length - 1];
+      const start = g?.[0].offset ?? 0;
+      const end = g ? Math.max(...g.map((x) => x.offset + x.length)) : 0;
+      if (g && it.offset <= end + MERGE_GAP && it.offset + it.length - start <= MERGE_MAX) g.push(it);
+      else groups.push([it]);
+    }
+    for (const g of groups) {
+      const start = g[0].offset;
+      const end = Math.max(...g.map((x) => x.offset + x.length));
+      this.inner.getRange(key, { offset: start, length: end - start }, opts).then(
+        (buf) => {
+          countNet("zarr", buf?.byteLength ?? 0);
+          for (const it of g) it.resolve(buf ? buf.slice(it.offset - start, it.offset - start + it.length) : undefined);
+        },
+        (e) => g.forEach((it) => it.reject(e)),
+      );
+    }
   }
   get cachedBytes() {
     return this.bytes;
@@ -93,7 +199,9 @@ async function getJson(url: string): Promise<any | null> {
   const r = await fetch(url);
   if (r.status === 404 || r.status === 403) return null;
   if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
-  return r.json();
+  const text = await r.text();
+  countNet("zarr", text.length);
+  return JSON.parse(text);
 }
 
 /** Scale and translation of one dataset, from its coordinateTransformations (any NGFF version). */

@@ -82,3 +82,6 @@
 .dd-gallery-item { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; }
 .dd-gallery-item:hover .dd-gallery-label { color: var(--fg-link); }
 .dd-gallery-label { font-size: 11px; color: var(--fg-dim); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a panel waiting to be scrolled into view */
+.dd-deferred { background: repeating-linear-gradient(-45deg, transparent 0 10px, rgba(255,255,255,0.015) 10px 20px); border-radius: 6px; }

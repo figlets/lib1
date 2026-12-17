@@ -258,3 +258,20 @@ Everything reads the DANDI API and S3 from the browser (CORS), cached per page l
 | `<OmeZarrInfo image>` | format, axes, size, voxel size, physical extent, storage, every level; links to Neuroglancer and the metadata | |
 | `percentileRange(data, lo, hi, skipZeros)` | a robust display range | the background is often not 0 (MRI): look at the histogram |
 | `readNiftiHeader(url)` / `useNiftiHeader` → `NiftiHeader`, `<NiftiInfo header>` | a `.nii` / `.nii.gz` header from one range request (gzip decoded on the fly): dims, voxel size and units, datatype, scaling, qform/sform | the volume itself is not read (gzip can't be read in parts) |
+
+### dandi: speed
+
+| Export | What |
+|---|---|
+| `useBaked(name)` / `loadBaked(name)` | `data/<name>.json` shipped with the app (results computed once, at design time), decoded (typed arrays come back typed) |
+| `encodeBaked(value)` / `decodeBaked(text)` | the baked format: JSON with typed arrays as base64 bytes (`{"$typed": "Float32Array", "b64": …}`) |
+| `BakeContext` | what a dashboard's `src/bake/<name>.ts` receives: `log(message)`, `progress(fraction, note)` |
+| `mapLimit(items, limit, fn, onDone)` | a few at a time (S3 serves ~6 requests per browser at once); for bakes over many files |
+| `withNwb(assetId, fn)` | an NWB file opened for one task and closed after (batch work over many files; `openNwb` keeps files open) |
+| `prefetchAsset(asset)` | start opening a file before it is needed (the asset table does it on hover) |
+| `DashboardGrid` `lazy` / `PanelSpec.eager` | panels mount when scrolled near (default); `data-state` and `fg:panel-start/ready:<id>` marks time each panel |
+
+From `@figlets/lib1/core`: `countNet(kind, bytes)`, `netStats()`, `countedFetch(kind, url)`: what a page downloaded,
+by kind ("dandi-api", "nwb", "zarr", "baked"…), also on `globalThis.__figletsNet`. The volume module's Zarr
+reads merge nearby byte ranges into one request and keep ranges in Cache Storage for a week
+(`clearPersistentRanges()`).

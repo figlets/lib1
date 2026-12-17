@@ -10,3 +10,4 @@ export {
 } from "./data/tracks";
 export { PALETTE, categoricalColor, divergingRgb, sequentialRgb, rgbCss } from "./colors";
 export { BatchRun, SkipJob, StoppedError, fmtDuration, fmtBytes, errText, type BatchJob, type JobStage, type JobStatus, type JobContext, type JobOutcome, type StageHandle, type LogEntry, type LogLevel, type BatchStatus } from "./batch";
+export { countNet, netStats, countedFetch, type NetCount, type NetStats } from "./net";

@@ -233,3 +233,26 @@ gives the S3 root: `dandiZarrUrl(asset.zarr)`) and NIfTI headers.
 
 Contrast: the background of MRI and light-sheet images is rarely 0. The viewer's window starts at the
 0.5–99.5th percentiles of a coarse sample and shows a log histogram; adjust from there.
+
+## 13. Fast dashboards
+
+A published dashboard should show what is on screen within about a second. What makes pages slow is
+reading many files (each NWB file is dozens of small range requests before its first value) and reading
+big ones.
+
+1. **Bake what spans many files.** Counts, tables and distributions over every session (trials per
+   session, units per area, durations, histograms) are computed once while the dashboard is designed and
+   shipped as a small file. In a dashboard made by Dandiset Dashboard: write `src/bake/<name>.ts`
+   (`export default async function bake(ctx: BakeContext)` returning the data), run it with the
+   `bake_data` tool, and load it in a panel with `useBaked("<name>")`. Use `mapLimit(files, 6, …)` and
+   `withNwb(id, …)` inside; return typed arrays (`Float32Array`) for numbers and summaries rather than
+   raw data; include the dandiset version and the date. A published dandiset version never changes, so
+   the baked file stays right.
+2. **Read live only what the person picks**: a file's page, a unit, a slice. Hovering a row of the asset
+   table already starts opening that file (`prefetchAsset`).
+3. **Put fast panels first.** Panels below the fold mount when scrolled near; slow ones there cost nothing
+   at load.
+4. **Measure.** The timing marks (`fg:panel-ready:<id>`) and counters (`netStats()`) say which panel is
+   slow and what it downloads. Targets: panels on screen ready within 1.5 s on the overview and 3 s on a
+   file's page; under 5 MB and 60 requests of data on first load.
+

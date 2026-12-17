@@ -1,6 +1,8 @@
 // DANDI archive REST API, for the browser (every endpoint allows cross-origin requests).
 // Results are cached per page load, so any number of panels can ask for the same thing.
 
+import { countedFetch } from "../core/net";
+
 export const DANDI_API = "https://api.dandiarchive.org/api";
 
 /** One file of a dandiset (an NWB file, a video, a Zarr…). */
@@ -102,7 +104,7 @@ export function dandiGet<T>(pathOrUrl: string): Promise<T> {
   const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${DANDI_API}${pathOrUrl}`;
   let p = cache.get(url) as Promise<T> | undefined;
   if (!p) {
-    p = fetch(url).then(async (r) => {
+    p = countedFetch("dandi-api", url).then(async (r) => {
       if (!r.ok) throw new Error(`DANDI API ${r.status} for ${url.replace(DANDI_API, "")}`);
       return r.json() as Promise<T>;
     });
@@ -121,8 +123,9 @@ export function getDandisetMeta(dandisetId: string, version: string): Promise<Da
 }
 
 /**
- * Every asset of a dandiset version (paged, 1000 at a time), optionally only those matching a glob
- * such as "sub-*\/*.nwb" or "*ecephys*". `max` stops early for very large dandisets.
+ * Every asset of a dandiset version (or those matching a glob such as "sub-*\/*.nwb" or "*ecephys*"),
+ * 1000 per page. The first page gives the count; the other pages are then fetched in parallel (a few at a
+ * time), so a dandiset with 20,000 files takes about as long as four pages. `max` stops early.
  */
 export function listAssets(
   dandisetId: string,
@@ -133,18 +136,32 @@ export function listAssets(
   let p = cache.get(key) as Promise<Asset[]> | undefined;
   if (!p) {
     p = (async () => {
-      const out: Asset[] = [];
+      const PAGE = 1000;
       const glob = opts.glob ? `&glob=${encodeURIComponent(opts.glob)}` : "";
-      let url: string | null = `${DANDI_API}/dandisets/${dandisetId}/versions/${version}/assets/?page_size=1000&order=path${glob}`;
-      while (url && out.length < (opts.max ?? Infinity)) {
-        const r = await fetch(url);
+      const base = `${DANDI_API}/dandisets/${dandisetId}/versions/${version}/assets/?page_size=${PAGE}&order=path${glob}`;
+      const getPage = async (page: number) => {
+        const r = await countedFetch("dandi-api", `${base}&page=${page}`);
         if (!r.ok) throw new Error(`DANDI API ${r.status} listing assets`);
-        const j: { count: number; next: string | null; results: Asset[] } = await r.json();
-        out.push(...j.results);
-        opts.onProgress?.(out.length, j.count);
-        url = j.next;
-      }
-      return opts.max ? out.slice(0, opts.max) : out;
+        return (await r.json()) as { count: number; results: Asset[] };
+      };
+      const first = await getPage(1);
+      const total = opts.max ? Math.min(first.count, opts.max) : first.count;
+      const pages: Asset[][] = [first.results];
+      let loaded = first.results.length;
+      opts.onProgress?.(loaded, total);
+      const nPages = Math.ceil(total / PAGE);
+      let next = 2;
+      const worker = async () => {
+        while (next <= nPages) {
+          const page = next++;
+          const j = await getPage(page);
+          pages[page - 1] = j.results;
+          loaded += j.results.length;
+          opts.onProgress?.(Math.min(loaded, total), total);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, Math.max(0, nPages - 1)) }, worker));
+      return pages.flat().slice(0, total);
     })();
     p.catch(() => cache.delete(key));
     cache.set(key, p);

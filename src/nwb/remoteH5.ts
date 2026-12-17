@@ -1,3 +1,5 @@
+import { countNet } from "../core/net";
+
 // A remote HDF5/NWB file read through a small pool of h5wasm workers. Requests are queued by
 // priority (lower = sooner) so that a big background read (say, 6 MB of pose data) never blocks
 // the small reads the user is waiting for.
@@ -71,7 +73,7 @@ export class RemoteH5 {
       const j = this.queue.shift()!;
       w.busy = true;
       w.send(j.msg, j.onProgress)
-        .then((r) => { if (r.bytes) this.bytes += r.bytes; j.res(r); }, j.rej)
+        .then((r) => { if (r.bytes) { this.bytes += r.bytes; countNet("nwb", r.bytes, 0); } j.res(r); }, j.rej)
         .finally(() => { w.busy = false; this.pump(); });
     }
   }

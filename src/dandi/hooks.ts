@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { RemoteH5 } from "../nwb/index";
 import { getAssetMeta, getDandisetMeta, listAssets, resolveAssetUrl, type Asset, type AssetMeta, type DandisetMeta } from "./api";
+import { dandiZarrUrl, openOmeZarr } from "../volume/index";
 
 export type Async<T> = { data: T | undefined; error: string | undefined; loading: boolean };
 
@@ -69,6 +70,21 @@ export function openNwb(assetId: string): Promise<RemoteH5> {
   return p;
 }
 
+/**
+ * Open an NWB file just for `fn` and close it afterwards (its workers stop). For bakes and other batch work
+ * over many files, where the shared `openNwb` cache would keep every file open.
+ */
+export async function withNwb<T>(assetId: string, fn: (h5: RemoteH5) => Promise<T>): Promise<T> {
+  const { url, size } = await resolveAssetUrl(assetId);
+  const h5 = new RemoteH5(url, size, 1);
+  try {
+    await h5.opened;
+    return await fn(h5);
+  } finally {
+    h5.close();
+  }
+}
+
 export function useNwb(assetId: string | undefined): Async<RemoteH5> {
   return useAsync(() => (assetId ? openNwb(assetId) : Promise.reject(new Error("No asset"))), [assetId]);
 }
@@ -106,3 +122,14 @@ export function useRoute(): Route {
 export const assetHref = (asset: { asset_id: string; path?: string }) =>
   `#/asset/${asset.asset_id}${asset.path ? `?path=${encodeURIComponent(asset.path)}` : ""}`;
 export const overviewHref = "#/";
+
+/**
+ * Start opening a file before it is needed (e.g. on hover): its metadata, and for NWB files the HDF5
+ * workers and the file's header, for OME-Zarr images the multiscale metadata. Errors are ignored here;
+ * the page that uses the file reports them.
+ */
+export function prefetchAsset(asset: Pick<Asset, "asset_id" | "path"> & { zarr?: string | null }) {
+  getAssetMeta(asset.asset_id).catch(() => {});
+  if (asset.path.endsWith(".nwb")) openNwb(asset.asset_id).catch(() => {});
+  else if (asset.path.endsWith(".ome.zarr") && asset.zarr) openOmeZarr(dandiZarrUrl(asset.zarr)).catch(() => {});
+}

@@ -1,5 +1,6 @@
 // Small files of a dandiset (BIDS sidecars, READMEs, participants tables…), and a preview of any file by type.
 import { Fragment, type ReactNode } from "react";
+import { countNet } from "../core/net";
 import { downloadUrl, parsePath, resolveAssetUrl, type Asset } from "./api";
 import { assetHref, useAsync, useAssetMeta } from "./hooks";
 import { Empty, KeyValue, Loaded, NwbSessionInfo, NwbTree } from "./components";
@@ -17,7 +18,9 @@ export function fetchAssetText(assetId: string, maxBytes = 4_000_000): Promise<s
       if (!r.ok) throw new Error(`HTTP ${r.status} downloading the file`);
       const n = Number(r.headers.get("content-length") ?? 0);
       if (n > maxBytes) throw new Error(`The file is too large to show (${n} bytes).`);
-      return r.text();
+      const text = await r.text();
+      countNet("dandi-files", text.length);
+      return text;
     })();
     p.catch(() => textCache.delete(assetId));
     textCache.set(assetId, p);
